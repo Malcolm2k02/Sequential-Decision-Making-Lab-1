@@ -10,6 +10,7 @@ def act_loop(env, agent, num_episodes):
     print("Hello from q_learning_main.py")
     for episode in range(num_episodes):
         state = env.reset()
+        env.render()
 
         agent.reset_episode()
         for step in range(MAX_EPISODE_LENGTH):

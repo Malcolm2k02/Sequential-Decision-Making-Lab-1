@@ -30,16 +30,32 @@ class ReplayMemory(object):
     and be able to return a randomly sampled batch of experiences.
     """
     def __init__(self, size):
-        pass
+        self.size = size
+        self.memory = []
 
     # Store experience in memory
     def store_experience(self, prev_obs, action, observation, reward, done):
-        pass
+        prev_obs = np.array(prev_obs, dtype=np.float32)
+        observation = np.array(observation, dtype=np.float32)
+
+        self.memory.append((prev_obs, action, observation, reward, done))
+
+        if len(self.memory) > self.size:
+            self.memory.pop(0)
 
     # Randomly sample "batch_size" experiences from the memory and return them
     def sample_batch(self, batch_size):
-        pass
+        batch = random.sample(self.memory, batch_size)
 
+        prev_obs, actions, observations, rewards, dones = zip(*batch)
+
+        return (
+            np.stack(prev_obs),          # better than np.array
+            np.array(actions),
+            np.stack(observations),
+            np.array(rewards, dtype=np.float32),
+            np.array(dones, dtype=np.float32),
+        )
 
 # DEBUG=True
 DEBUG = False
@@ -98,7 +114,7 @@ class QNet(nn.Module):
             q = Qs[a]
         return q
 
-    def single_Q_update(self, prev_observation, action, observation, reward, done):
+    def single_Q_update(self, prev_observation, action, observation, reward, done, target_Q):
         """
         Action and observation need to be in the format that QNet was constructed for.
         If observation is a discrete variable (with say N values=states),
@@ -113,7 +129,7 @@ class QNet(nn.Module):
         if done:
             future_val = 0
         else:
-            future_val = self.max_Q_value(t_observation)
+            future_val = target_Q.max_Q_value(t_observation)
         # The above lines evaluate the QNet but of course... the effect of the QNet parameters
         # on the *next-stage* value is ignored by Q-learning.
         # (residual gradient algorithms do takes this into account,
@@ -144,10 +160,10 @@ class QNet(nn.Module):
                                    reward, done, predict, self.discount,
                                    future_val, target, td, new_q)
 
-    def batch_Q_update(self, obs, actions, next_obs, rewards, dones):
+    def batch_Q_update(self, obs, actions, next_obs, rewards, dones, target_Q):
 
         batch_size = len(dones)
-        v_next_obs = self.max_Q_value(next_obs, batch_size)
+        v_next_obs = target_Q.max_Q_value(next_obs, batch_size)
         not_dones = 1 - dones
         fut_values = self.discount * v_next_obs * not_dones
         targets = rewards + fut_values
@@ -232,15 +248,21 @@ class QLearner(object):
         self.cumulative_r += reward
         self.dis_r += reward * (self.discount ** self.stage)
         self.stage += 1
-        self.Q.single_Q_update(prev_observation, action, observation, reward, done)
+        self.rm.store_experience(prev_observation, action, observation, reward, done)
+        self.Q.single_Q_update(prev_observation, action, observation, reward, done, self.target_Q)
         self.last_obs = observation
-
         """
         TODO: Do a batch update using experience stored in the replay memory
         Sample a batch of batch_size from the replay memory
         and update the network using this batch (batch_Q_update)
         """
-        pass
+        
+        if len(self.rm.memory) >= self.batch_size:
+            batch = self.rm.sample_batch(self.batch_size)
+            obs, actions, next_obs, rewards, dones = batch
+
+            self.Q.batch_Q_update(obs, actions, next_obs, rewards, dones, self.target_Q)
+        self.last_obs = observation
 
     def select_action(self):
         """

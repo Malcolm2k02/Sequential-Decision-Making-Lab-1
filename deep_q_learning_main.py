@@ -1,4 +1,5 @@
 import gym
+import copy
 import numpy as np
 from gym.wrappers import RecordVideo
 from deep_q_learning_skeleton import *
@@ -41,8 +42,9 @@ def act_loop(env, agent, num_episodes, printing=False):
             agent.process_experience(action, observation, reward, done)
             if done:
                 print("Episode finished after {} timesteps".format(t+1))
-                # env.render()
+                env.render()
                 agent.report()
+                agent.target_Q.load_state_dict(agent.Q.state_dict())
                 break
 
     env.close()
@@ -67,8 +69,7 @@ if __name__ == "__main__":
 
     ql = QLearner(env, qn, discount)
 
-    """"
-    TODO: Add target network."
-    """
+    ql.target_Q = copy.deepcopy(qn)
+
 
     act_loop(env, ql, NUM_EPISODES)
